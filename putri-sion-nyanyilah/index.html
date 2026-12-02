@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Putri Sion Nyanyilah Tab Biola</title>
+<link rel="stylesheet" href="../tabplayer/player.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="1920" height="1080"></canvas>
+  <div id="ctl">
+    <button id="play">Putar</button>
+    <button id="restart">Ulang</button>
+    <label>Tempo <input id="tempo" type="range"> <span id="tv"></span></label>
+    <label><input id="sound" type="checkbox" checked> Suara</label>
+  </div>
+</div>
+<script>
+// Ditranskrip dari not angka "Putri Sion, Nyanyilah" (Puji Syukur 448) kiriman pengguna: suara Sopran saja.
+// Melodi: G. F. Händel 1747 ("See, the conquering hero comes"). do = Es, 2/4, ♩ = 60-66 (dipakai 64).
+// Satuan durasi: 1/8 (birama = 4), 0.5 = 1/16, 1.5 = 1/8 bertitik. Bentuk A (1-8), B (9-16), A (17-24).
+window.SONG_CONFIG = {
+  kicker: "Puji Syukur 448",
+  title: "Putri Sion, Nyanyilah",
+  subtitle: "G. F. H\u00E4ndel  \u00B7  Es mayor  \u00B7  tab biola",
+  time: "2/4", keySig: ["Bb","Eb","Ab"],
+  barLen: 4, beat: 2, tempo: 64, staffPx: 64,
+  sections: { 1:"A", 9:"B", 17:"A" },
+  bars: [
+    /* 1  */ "Bb4:2 G4:1.5 Ab4:0.5",
+    /* 2  */ "Bb4:2 Eb4:2",
+    /* 3  */ "F4:0.5 G4:0.5 Ab4:0.5 Bb4:0.5 Ab4:1 G4:1",
+    /* 4  */ "F4:4",
+    /* 5  */ "G4:0.5 Ab4:0.5 Bb4:0.5 C5:0.5 Bb4:1 Bb4:1",
+    /* 6  */ "Eb5:2 Bb4:2",
+    /* 7  */ "Ab4:1 G4:1 F4:1.5 Eb4:0.5",
+    /* 8  */ "Eb4:4",
+    /* 9  */ "G4:0.5 F4:0.5 G4:0.5 Ab4:0.5 G4:1 G4:1",
+    /* 10 */ "F4:2 Eb4:2",
+    /* 11 */ "Ab4:1 G4:1 F4:1 Eb4:1",
+    /* 12 */ "D4:4",
+    /* 13 */ "Eb4:0.5 D4:0.5 Eb4:0.5 F4:0.5 Eb4:1 Eb4:1",
+    /* 14 */ "C5:2 A4:2",
+    /* 15 */ "Bb4:1 C5:0.5 Bb4:0.5 Ab4:1.5 Bb4:0.5",
+    /* 16 */ "Bb4:4",
+    /* 17 */ "Bb4:2 G4:1.5 Ab4:0.5",
+    /* 18 */ "Bb4:2 Eb4:2",
+    /* 19 */ "F4:0.5 G4:0.5 Ab4:0.5 Bb4:0.5 Ab4:1 G4:1",
+    /* 20 */ "F4:4",
+    /* 21 */ "G4:0.5 Ab4:0.5 Bb4:0.5 C5:0.5 Bb4:1 Bb4:1",
+    /* 22 */ "Eb5:2 Bb4:2",
+    /* 23 */ "Ab4:1 G4:1 F4:1.5 Eb4:0.5",
+    /* 24 */ "Eb4:4",
+  ],
+};
+</script>
+<script src="../tabplayer/player.js"></script>
+</body>
+</html>
