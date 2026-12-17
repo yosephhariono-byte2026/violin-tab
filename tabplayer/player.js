@@ -8,6 +8,8 @@
 //   sections: {bar: "label"},        // label birama (A, B, pizz., ...)
 //   pizz: [bar, ...],                // birama yang dipetik
 //   meters: {26:"2/4", 27:"4/4"},    // opsional: ganti tanda birama mulai birama itu
+//   keys: {45:["Bb","Eb"]},          // opsional: ganti tanda kunci (nada dasar) mulai birama itu
+//   durasi triol ditulis pecahan: "F5:4/3 C5:2/3" (♩ dan ♪ dalam triol, satu ketukan)
 //   token boleh diberi tanda: "F4:4!tr" (trill), "E4:1!pz" (pizz. satu nada), "E4:1!arco", "C5:2!fer" (fermata/tahan)
 //   bars: ["F4:1 G4:1 r4", ...]      // nada:durasi, r = istirahat, ~ = sambung ke token sebelumnya
 // }
@@ -19,7 +21,12 @@ const METERS = S.meters || {}, BL = [], BS = [];
 { let len = BAR, at = 0;
   BARS.forEach((_, i) => { if (METERS[i+1]){ const [n,d]=METERS[i+1].split("/"); len = n*8/d; } BL.push(len); BS.push(at); at += len; });
   BS.push(at); }
-const barOf = t => { let b = 0; while (b < BARS.length-1 && BS[b+1] <= t) b++; return b; };   // indeks 0..
+const EPS = 1e-6;
+const barOf = t => { let b = 0; while (b < BARS.length-1 && BS[b+1] <= t + EPS) b++; return b; };   // indeks 0..
+// tanda kunci yang berlaku di birama (nomor 1..), mengikuti S.keys kalau ada modulasi
+const KEYS = S.keys || {};
+const keyAt = barNo => { let k = S.keySig || []; for (let b = 1; b <= barNo; b++) if (KEYS[b]) k = KEYS[b]; return k; };
+const meterAt = barNo => { let m = S.time || "4/4"; for (let b = 1; b <= barNo; b++) if (METERS[b]) m = METERS[b]; return m; };
 
 // Urutan senar: 0=E, 1=A, 2=D, 3=G. Di layar (kiri ke kanan) G D A E.
 const STRINGS = [ { name:"E", midi:76, color:"#ef4a43" }, { name:"A", midi:69, color:"#3b9cf2" },
@@ -50,21 +57,22 @@ const pretty = p => p.replace(/^([A-G])#/,"$1♯").replace(/^([A-G])b/,"$1♭");
 
 // nada atas trill: huruf berikutnya, dengan tanda kunci
 function trillUpper(p){ const m=parsePitch(p), i=LETTERS.indexOf(m[1]), L=LETTERS[(i+1)%7], oct=+m[3]+(i===6?1:0);
-  const k=(S.keySig||[]).find(x=>x[0]===L); return midiOf(L+(k?k[1]:"")+oct); }
+  const k=keyAt(curBar).find(x=>x[0]===L); return midiOf(L+(k?k[1]:"")+oct); }
+let curBar=1;
 const EVENTS=[]; let pos=0;
 BARS.forEach((bar,i)=>{
-  const barNo=i+1; let sum=0;
+  const barNo=i+1; let sum=0; curBar=barNo;
   for (const tok of bar.trim().split(/\s+/)){
     const [body, ...flags]=tok.split("!"), cont=body.startsWith("~"), t=body.replace(/~/g,"");
-    if (t[0]==="r"){ const d=+t.slice(1); pos+=d; sum+=d; continue; }
-    const [p,ds]=t.split(":"), d=+ds;
+    if (t[0]==="r"){ const r=t.slice(1), d=r.includes("/") ? r.split("/")[0]/r.split("/")[1] : +r; pos+=d; sum+=d; continue; }
+    const [p,ds]=t.split(":"), d=ds.includes("/") ? ds.split("/")[0]/ds.split("/")[1] : +ds;
     if (cont) EVENTS[EVENTS.length-1].dur+=d;
     else { const midi=midiOf(p);
       const pizz = flags.includes("pz") || (PIZZ.has(barNo) && !flags.includes("arco"));
       EVENTS.push({ start:pos, dur:d, pitch:p, midi, bar:barNo, pizz, trill: flags.includes("tr") ? trillUpper(p) : 0, fermata: flags.includes("fer"), ...placeNote(p,midi) }); }
     pos+=d; sum+=d;
   }
-  if (sum!==BL[i]) throw new Error("Birama "+barNo+" berjumlah "+sum+", seharusnya "+BL[i]);
+  if (Math.abs(sum-BL[i])>EPS) throw new Error("Birama "+barNo+" berjumlah "+sum+", seharusnya "+BL[i]);
 });
 // Birama yang punya nada posisi III: nada senar E dari A ke atas ikut posisi III, supaya tidak bolak-balik geser.
 const barsIII = new Set(EVENTS.filter(e=>e.pos==="III").map(e=>e.bar));
@@ -72,19 +80,23 @@ const III_LOW = {5:[1,"1","jari 1"],6:[2,"b2","jari 2 rendah"],7:[2,"2","jari 2"
 for (const e of EVENTS) if (barsIII.has(e.bar) && e.string===0 && III_LOW[e.off]){
   const f=III_LOW[e.off]; Object.assign(e,{ finger:f[0], label:f[1], desc:f[2]+", posisi III", pos:"III" }); }
 const TOTAL = BS[BARS.length];
-window.SONG = { EVENTS, TOTAL, BL, BS, barOf };
+window.SONG = { EVENTS, TOTAL, BL, BS, barOf, keyAt, meterAt };
 
 // ---------------------------------------------------------------------------
 // Not balok: pecah nada di garis birama dan ke nilai not standar, plus tanda istirahat
 // ---------------------------------------------------------------------------
 const STD = [12,8,6,4,3,2,1.5,1,0.5];   // 0.5 = 1/16, 1.5 = 1/8 bertitik
-const split = d => { const out=[]; for (const v of STD) while (d>=v){ out.push(v); d-=v; } return out; };
+const split = d => { const out=[]; for (const v of STD) while (d>=v-EPS){ out.push(v); d-=v; } return out; };
+const isTrip = d => Math.abs(d*2-Math.round(d*2))>EPS;   // bukan kelipatan 1/16: bagian dari triol
 const stepOf = p => { const m=parsePitch(p); return (+m[3])*7+LETTERS.indexOf(m[1]); };
-const KEY = {}; (S.keySig||[]).forEach(k=>KEY[k[0]]=k[1]);
 const ITEMS=[];   // {t, d, kind:"note"|"rest", ...}
 for (const e of EVENTS){
   const pieces=[]; let t=e.start, left=e.dur;
-  while (left>0){ const barEnd=BS[barOf(t)+1], seg=Math.min(left,barEnd-t);
+  if (isTrip(e.dur)) { ITEMS.push({ t, d:e.dur*1.5, dr:e.dur, trip:true, kind:"note", ev:e, step:stepOf(e.pitch), first:true, tie:false }); continue; }
+  while (left>EPS){ const barEnd=BS[barOf(t)+1];
+    // mulai di tengah ketukan pada posisi 1/16: potong dulu sampai ketukan berikutnya (mis. ♬ sambung ♪)
+    const nextBeat=BS[barOf(t)]+Math.ceil((t-BS[barOf(t)]-EPS)/S.beat)*S.beat;
+    const seg=Math.min(left,barEnd-t, Math.abs(t*2-Math.round(t*2))<EPS && Math.abs(t-Math.round(t))>EPS ? nextBeat-t : Infinity);
     const vs=split(seg); if (t%S.beat) vs.reverse();   // mulai di luar ketukan: nilai kecil dulu sampai ketukan
     for (const v of vs){ pieces.push({t,d:v}); t+=v; } left-=seg; }
   pieces.forEach((pc,i)=>ITEMS.push({ ...pc, kind:"note", ev:e, step:stepOf(e.pitch), first:i===0, tie:i<pieces.length-1 }));
@@ -95,7 +107,7 @@ for (let b=0;b<BARS.length;b++){
   const notes=ITEMS.filter(it=>it.kind==="note"&&it.t>=s&&it.t<en).sort((a,b)=>a.t-b.t);
   if (!notes.length){ ITEMS.push({t:s,d:BL[b],kind:"rest",whole:true}); continue; }
   let t=s;
-  for (const n of notes.concat([{t:en,d:0}])){ if (n.t>t) for (const v of split(n.t-t)){ ITEMS.push({t,d:v,kind:"rest"}); t+=v; } t=Math.max(t,n.t+n.d); }
+  for (const n of notes.concat([{t:en,d:0}])){ if (n.t>t+EPS) for (const v of split(n.t-t)){ ITEMS.push({t,d:v,kind:"rest"}); t+=v; } t=Math.max(t,n.t+(n.dr??n.d)); }
 }
 ITEMS.sort((a,b)=>a.t-b.t);
 // tanda aksidental per birama
@@ -103,7 +115,8 @@ ITEMS.sort((a,b)=>a.t-b.t);
   for (const it of ITEMS){ if (it.kind!=="note"||!it.first) continue;
     const b=barOf(it.t); if (b!==bar){ mem={}; bar=b; }
     const m=parsePitch(it.ev.pitch), L=m[1]+m[3], acc=m[2]||"";
-    const expect = L in mem ? mem[L] : (KEY[m[1]]||"");
+    const kk=(keyAt(b+1).find(x=>x[0]===m[1])||"")[1]||"";
+    const expect = L in mem ? mem[L] : kk;
     if (acc!==expect){ it.acc = acc||"n"; mem[L]=acc; }
   } }
 window.SONG.ITEMS = ITEMS; window.SONG.STRINGS = STRINGS;
@@ -246,6 +259,8 @@ function drawStaff(u, cur){
   for (let b=0;b<=BARS.length;b++){ const x=xT(BS[b]); if (x<FIXED_W-50||x>1940) continue;
     if (b>0 && b<BARS.length && METERS[b+1]){ g.fillStyle="#111"; g.font="bold 20px 'DejaVu Serif'"; g.textAlign="left";
       g.fillText(METERS[b+1],x+4,BOT_LINE-4*LINE_GAP-40); }
+    if (b>0 && b<BARS.length && KEYS[b+1]){ g.fillStyle="#111"; g.textAlign="left";
+      const ks=KEYS[b+1]; glyph(ks.map(k=>k[1]==="#"?"♯":"♭").join(""),x+4,BOT_LINE-4*LINE_GAP-14,30); }
     g.strokeStyle="#222"; g.lineWidth=b===BARS.length?4:1.6; g.beginPath(); g.moveTo(x,BOT_LINE); g.lineTo(x,BOT_LINE-4*LINE_GAP); g.stroke();
     if (b<BARS.length){ g.fillStyle="#888"; g.font="italic 15px 'DejaVu Serif'"; g.textAlign="left"; g.fillText(String(b+1),x+4,STAFF_B-12);
       if (SECTIONS[b+1]){ g.fillStyle="#555"; g.font="italic bold 17px 'DejaVu Sans'"; g.fillText(SECTIONS[b+1],x+34,STAFF_B-12); } } }
@@ -277,6 +292,9 @@ function drawStaff(u, cur){
     // ikatan
     if (it.tie){ const up=it.step<34, nx=x+it.d*ST_PX; g.strokeStyle=col; g.lineWidth=1.8; g.beginPath();
       const ty=y+(up?12:-12); g.moveTo(x+6,ty); g.quadraticCurveTo((x+nx)/2,ty+(up?14:-14),nx-6,ty); g.stroke(); }
+    // triol: angka 3 di atas not pertama tiap kelompok
+    if (it.trip && !ITEMS.some(o=>o.trip && o.t<it.t-EPS && Math.floor((o.t+EPS)/S.beat)===Math.floor((it.t+EPS)/S.beat))){
+      g.fillStyle="#555"; g.textAlign="center"; g.font="italic bold 18px 'DejaVu Serif'"; g.fillText("3",x-16+S.beat*ST_PX/2,Math.min(BOT_LINE-4*LINE_GAP-12,y-24)); }
     // fermata
     if (it.first && e.fermata){ g.fillStyle=col; g.textAlign="center"; glyph("\u{1D111}",x,Math.max(BOT_LINE,y)+44,44); }   // di bawah paranada, tidak menabrak angka jari
     // trill
@@ -290,8 +308,9 @@ function drawStaff(u, cur){
   g.fillStyle="#fff"; g.fillRect(0,STAFF_T,FIXED_W,STAFF_B-STAFF_T);
   g.strokeStyle="#222"; g.lineWidth=1.4; for (let i=0;i<5;i++){ const y=BOT_LINE-i*LINE_GAP; g.beginPath(); g.moveTo(20,y); g.lineTo(FIXED_W,y); g.stroke(); }
   g.fillStyle="#111"; g.textAlign="left"; glyph("\u{1D11E}",26,BOT_LINE+12,88);
-  let kx=86; (S.keySig||[]).forEach(k=>{ const st=(k[1]==="#"?SHARP_STEPS:FLAT_STEPS)[k[0]]; glyph(k[1]==="#"?"♯":"♭",kx,yStep(st)+(k[1]==="#"?9:6),30); kx+=15; });
-  const [tn,td]=(S.time||"4/4").split("/"); g.font="bold 30px 'DejaVu Serif'"; g.textAlign="center";
+  const bNow=barOf(Math.max(0,u))+1;
+  let kx=86; keyAt(bNow).forEach(k=>{ const st=(k[1]==="#"?SHARP_STEPS:FLAT_STEPS)[k[0]]; glyph(k[1]==="#"?"♯":"♭",kx,yStep(st)+(k[1]==="#"?9:6),30); kx+=15; });
+  const [tn,td]=meterAt(bNow).split("/"); g.font="bold 30px 'DejaVu Serif'"; g.textAlign="center";
   g.fillText(tn,kx+28,BOT_LINE-2*LINE_GAP-3); g.fillText(td,kx+28,BOT_LINE+1);
   // playhead
   g.strokeStyle="#2b39d8"; g.lineWidth=3; g.beginPath(); g.moveTo(PH_X,STAFF_T+4); g.lineTo(PH_X,STAFF_B-30); g.stroke();
