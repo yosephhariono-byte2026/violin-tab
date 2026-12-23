@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aku Percaya KepadaMu Tab Biola</title>
+<link rel="stylesheet" href="../tabplayer/player.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="1920" height="1080"></canvas>
+  <div id="ctl">
+    <button id="play">Putar</button>
+    <button id="restart">Ulang</button>
+    <label>Tempo <input id="tempo" type="range"> <span id="tv"></span></label>
+    <label><input id="sound" type="checkbox" checked> Suara</label>
+  </div>
+</div>
+<script>
+// Ditranskrip dari partitur "Aku Percaya KepadaMu" kiriman pengguna (Ulangan + Ayat, do = C, 4/4).
+// Tempo tidak tertulis: dipakai ♩ = 72. Ketukan gantung "A-" di awal ditulis sebagai birama 1 berisi istirahat,
+// Ulangan diulang dengan ketukan gantungnya sendiri (birama 5 dan 24 berisi istirahat + ketukan gantung).
+// Urutan: Ulangan, Ulangan lagi, Ayat (sekali, nadanya sama untuk keempat ayat), Ulangan penutup.
+window.SONG_CONFIG = {
+  kicker: "Ulangan dan Ayat",
+  title: "Aku Percaya KepadaMu",
+  subtitle: "C mayor  \u00B7  tab biola",
+  time: "4/4", keySig: [],
+  barLen: 8, beat: 2, tempo: 72, sheetBarsPerLine: 5,
+  sections: { 1:"Ulangan", 5:"Ulangan", 9:"Ayat: baris 1", 13:"Baris 2", 16:"Baris 3", 20:"Baris 4", 24:"Ulangan" },
+  bars: [
+    /* 1  */ "r6 E4:2",
+    /* 2  */ "A4:2 A4:1 G4:1 A4:1 B4:1 C5:1 B4:1",
+    /* 3  */ "A4:2 B4:1 C5:1 D5:1 C5:1 B4:1 A4:1",
+    /* 4  */ "G4:2 B4:2 A4:4",
+    /* 5  */ "r6 E4:2",
+    /* 6  */ "A4:2 A4:1 G4:1 A4:1 B4:1 C5:1 B4:1",
+    /* 7  */ "A4:2 B4:1 C5:1 D5:1 C5:1 B4:1 A4:1",
+    /* 8  */ "G4:2 B4:2 A4:4",
+    /* 9  */ "r2 E4:2 E4:2 E4:2",
+    /* 10 */ "E4:2 E4:2 E4:2 E4:2",
+    /* 11 */ "E4:2 E4:2 E4:2 E4:2",
+    /* 12 */ "G4:8",
+    /* 13 */ "r4 G4:2 G4:2",
+    /* 14 */ "G4:2 G4:2 G4:2 G4:2",
+    /* 15 */ "A4:8",
+    /* 16 */ "r2 A4:2 A4:2 A4:2",
+    /* 17 */ "A4:2 A4:2 A4:2 A4:2",
+    /* 18 */ "A4:2 A4:2 A4:2 A4:2",
+    /* 19 */ "C5:8",
+    /* 20 */ "r2 C5:2 C5:2 C5:2",
+    /* 21 */ "B4:4 B4:4",
+    /* 22 */ "G4:4 B4:4",
+    /* 23 */ "A4:8",
+    /* 24 */ "r6 E4:2",
+    /* 25 */ "A4:2 A4:1 G4:1 A4:1 B4:1 C5:1 B4:1",
+    /* 26 */ "A4:2 B4:1 C5:1 D5:1 C5:1 B4:1 A4:1",
+    /* 27 */ "G4:2 B4:2 A4:4",
+  ],
+};
+</script>
+<script src="../tabplayer/player.js"></script>
+</body>
+</html>

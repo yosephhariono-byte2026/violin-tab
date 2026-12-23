@@ -1,7 +1,8 @@
 // Partitur cetak (A4): not balok + angka jari + senar, dari SONG_CONFIG yang sama dengan video.
 // Dimuat setelah player.js di halaman tanpa kanvas; dipakai oleh render_sheet.js.
 (function () {
-const S = window.SONG_CONFIG, { ITEMS, STRINGS, BS, EVENTS } = window.SONG, METERS = S.meters || {};
+const S = window.SONG_CONFIG, { ITEMS, STRINGS, BS, EVENTS, keyAt } = window.SONG, METERS = S.meters || {}, KEYS = S.keys || {};
+const EPS = 1e-6;
 const BAR = S.barLen, NB = S.bars.length, SECTIONS = S.sections || {};
 const PER = S.sheetBarsPerLine || (BAR >= 12 ? 3 : BAR <= 6 ? 5 : 4);
 const W = 700, GAP = 8.6, Y0 = 46, YB = Y0 + 4 * GAP, H = YB + 56;
@@ -18,7 +19,7 @@ const text = (s, x, y, size, opt = "") => `<text x="${f(x)}" y="${f(y)}" font-si
 const glyph = (ch, x, y, size) => text(ch, x, y, size, `font-family="FreeSerif" fill="${INK}"`);
 
 // jarak antar nada: semi-proporsional terhadap durasi, dengan ruang minimum untuk angka jari
-function layout(bar, inlineMeter) {
+function layout(bar, inlineMeter, inlineKey) {
   const t0 = BS[bar - 1], t1 = BS[bar];
   const its = ITEMS.filter(it => it.t >= t0 && it.t < t1);
   const onsets = [...new Set(its.map(it => it.t))].sort((a, c) => a - c);
@@ -26,7 +27,7 @@ function layout(bar, inlineMeter) {
   const wts = onsets.map((t, i) => 0.8 + Math.pow((onsets[i + 1] ?? t1) - t, 0.6) + (hasAcc(onsets[i + 1]) ? 0.45 : 0)
     + (/^#|^b/.test((its.find(it => it.t === t && it.first) || { ev: {} }).ev.label || "") ? 0.3 : 0));
   return { its, onsets, wts, sum: wts.reduce((a, c) => a + c, 0),
-    padL: GAP * 1.6 + (hasAcc(t0) ? GAP * 1.2 : 0) + (inlineMeter ? GAP * 2.6 : 0), padR: GAP * 0.9 };
+    padL: GAP * 1.6 + (hasAcc(t0) ? GAP * 1.2 : 0) + (inlineMeter ? GAP * 2.6 : 0) + (inlineKey ? GAP * (1.05 * inlineKey.length + 0.6) : 0), padR: GAP * 0.9 };
 }
 let lastK = 0;
 
@@ -37,7 +38,7 @@ function system(firstBar, count, isFirst) {
   let x = 4;
   out.push(glyph("\u{1D11E}", x, YB + GAP * 0.8, GAP * 5.9));
   x += GAP * 4.2;
-  for (const k of S.keySig || []) {
+  for (const k of keyAt(firstBar)) {
     const st = (k[1] === "#" ? SHARP : FLAT)[k[0]];
     out.push(glyph(ACC[k[1]], x, yOf(st) + (k[1] === "#" ? GAP * 0.62 : GAP * 0.35), GAP * 2.3)); x += GAP * 1.05;
   }
@@ -53,7 +54,7 @@ function system(firstBar, count, isFirst) {
   const lows = ITEMS.filter(it => it.kind === "note" && it.t >= BS[firstBar - 1] && it.t < BS[firstBar - 1 + count]).map(it => it.step);
   const FY = YB + Math.max(27, (30 - Math.min(30, ...lows)) * GAP / 2 + 17), h = FY + 29;
   // lebar birama mengikuti isinya; baris terakhir yang pendek tidak direnggangkan
-  const L = Array.from({ length: count }, (_, b) => layout(firstBar + b, b > 0 && METERS[firstBar + b]));
+  const L = Array.from({ length: count }, (_, b) => layout(firstBar + b, b > 0 && METERS[firstBar + b], b > 0 && KEYS[firstBar + b]));
   const pads = L.reduce((a, l) => a + l.padL + l.padR, 0), wsum = L.reduce((a, l) => a + l.sum, 0);
   let k = (W - 2 - head - pads) / wsum;
   if (count < PER && lastK) k = Math.min(k, lastK); else lastK = k;
@@ -67,9 +68,15 @@ function system(firstBar, count, isFirst) {
   for (let b = 0; b < count; b++) {
     if (b) bx += barWs[b - 1];
     const bar = firstBar + b, barW = barWs[b], lay = L[b], t0 = BS[bar - 1], t1 = BS[bar];
+    let kw = 0;
+    if (b > 0 && KEYS[bar]) {     // ganti tanda kunci (modulasi) di tengah baris
+      KEYS[bar].forEach((k, i) => { const st = (k[1] === "#" ? SHARP : FLAT)[k[0]];
+        out.push(glyph(ACC[k[1]], bx + GAP * 0.8 + i * GAP * 1.05, yOf(st) + (k[1] === "#" ? GAP * 0.62 : GAP * 0.35), GAP * 2.3)); });
+      kw = GAP * (1.05 * KEYS[bar].length + 0.6);
+    }
     if (b > 0 && METERS[bar]) {   // ganti tanda birama di tengah baris
       const [tn, td] = METERS[bar].split("/"), o = `font-family="FreeSerif" font-weight="bold" text-anchor="middle" fill="${INK}"`;
-      out.push(text(tn, bx + GAP * 1.5, Y0 + 2 * GAP - 1, GAP * 2.75, o), text(td, bx + GAP * 1.5, YB - 1, GAP * 2.75, o));
+      out.push(text(tn, bx + kw + GAP * 1.5, Y0 + 2 * GAP - 1, GAP * 2.75, o), text(td, bx + kw + GAP * 1.5, YB - 1, GAP * 2.75, o));
     }
     // garis birama (ganda sebelum bagian baru, penutup di akhir lagu)
     const nextSec = bar < NB && SECTIONS[bar + 1];
@@ -78,7 +85,7 @@ function system(firstBar, count, isFirst) {
     else out.push(line(bx + barW, Y0, bx + barW, YB, 1));
     // label bagian
     if (SECTIONS[bar]) {
-      const s = SECTIONS[bar], w = 10 + s.length * 7.3, lx = b === 0 ? bx + 2 : bx + 4;
+      const s = SECTIONS[bar], w = 10 + s.length * 7.3, lx = Math.min(b === 0 ? bx + 2 : bx + 4, W - 2 - w);
       out.push(`<rect x="${f(lx)}" y="${Y0 - 40}" width="${f(w)}" height="17" rx="2" fill="none" stroke="${INK}" stroke-width="1"/>`,
         text(s, lx + w / 2, Y0 - 27.5, 11.5, `font-family="DejaVu Sans" font-weight="bold" text-anchor="middle" fill="${INK}"`));
     }
@@ -88,10 +95,10 @@ function system(firstBar, count, isFirst) {
     // kelompok balok (beam): not 1/8 dan 1/16 berturut-turut dalam satu ketukan
     const groups = []; let cur = null;
     for (const it of its) {
-      const beat = Math.floor((it.t - t0) / S.beat);
-      if (it.kind === "note" && it.d < 2) {
-        if (cur && cur.beat === beat && cur.end === it.t) { cur.notes.push(it); cur.end = it.t + it.d; }
-        else { cur = { beat, end: it.t + it.d, notes: [it] }; groups.push(cur); }
+      const beat = Math.floor((it.t - t0 + EPS) / S.beat), dr = it.dr ?? it.d;
+      if (it.kind === "note" && it.d < 2 && !it.trip) {
+        if (cur && cur.beat === beat && Math.abs(cur.end - it.t) < EPS) { cur.notes.push(it); cur.end = it.t + dr; }
+        else { cur = { beat, end: it.t + dr, notes: [it] }; groups.push(cur); }
       } else cur = null;
     }
     const beamed = new Map();
@@ -125,7 +132,7 @@ function system(firstBar, count, isFirst) {
       }
       // ikatan
       if (it.tie) {
-        const nx = (xAt[it.t + it.d] ?? bx + barW + 8) + 5, up = it.step < MID, ty = y + (up ? 6 : -6), dy = up ? 6 : -6;
+        const nx = (xAt[it.t + (it.dr ?? it.d)] ?? bx + barW + 8) + 5, up = it.step < MID, ty = y + (up ? 6 : -6), dy = up ? 6 : -6;
         out.push(`<path d="M${f(xc + 3)} ${f(ty)} Q${f((xc + nx) / 2)} ${f(ty + dy)} ${f(nx - 3)} ${f(ty)}" fill="none" stroke="${INK}" stroke-width="1.2"/>`);
       }
       if (it.first && e.fermata) out.push(glyph("\u{1D110}", xc - 7.5, Math.min(Y0 - 4, y - 10), 22));
@@ -139,6 +146,14 @@ function system(firstBar, count, isFirst) {
         const prev = EVENTS[EVENTS.indexOf(e) - 1], tag = e.pizz && !(prev && prev.pizz) ? "pizz." : !e.pizz && prev && prev.pizz ? "arco" : "";
         if (tag) out.push(text(tag, xc, FY + 25, 9.5, `font-family="DejaVu Serif" font-style="italic" font-weight="bold" text-anchor="middle" fill="#444"`));
       }
+    }
+    // triol: kurung dengan angka 3 di atas tiap kelompok satu ketukan
+    const trips = {};
+    for (const it of its) if (it.trip) (trips[Math.floor((it.t - t0 + EPS) / S.beat)] ||= []).push(it);
+    for (const tg of Object.values(trips)) {
+      const xa = xAt[tg[0].t] + 1, xb = xAt[tg[tg.length - 1].t] + 9, ty = Math.min(Y0 - 8, ...tg.map(n => yOf(n.step) - 34));
+      out.push(`<path d="M${f(xa)} ${f(ty + 4)} L${f(xa)} ${f(ty)} L${f(xb)} ${f(ty)} L${f(xb)} ${f(ty + 4)}" fill="none" stroke="${INK}" stroke-width="0.8"/>`,
+        text("3", (xa + xb) / 2, ty - 2, 10, `font-family="DejaVu Serif" font-style="italic" font-weight="bold" text-anchor="middle" fill="${INK}"`));
     }
     // balok
     for (const g of groups) {
